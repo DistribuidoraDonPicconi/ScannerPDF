@@ -58,3 +58,93 @@ function applyFilter(c,mode){
   }
   x.putImageData(img,0,0);
 }
+
+// ---------- Detección automática de los bordes de la hoja ----------
+// Idea: la hoja suele ser más clara que lo que hay detrás. Se achica la foto,
+// se desenfoca (para borrar el texto), se separa claro/oscuro con Otsu y se
+// toma la mancha clara más grande con forma de cuadrilátero. Sus 4 esquinas
+// salen de los puntos más extremos en las diagonales.
+function boxBlur(g,w,h,r){
+  const t=new Float32Array(w*h),o=new Float32Array(w*h),P=new Float64Array(Math.max(w,h)+1);
+  for(let y=0;y<h;y++){P[0]=0;for(let i=0;i<w;i++)P[i+1]=P[i]+g[y*w+i];
+    for(let i=0;i<w;i++){const a=Math.max(0,i-r),b=Math.min(w,i+r+1);t[y*w+i]=(P[b]-P[a])/(b-a)}}
+  for(let i=0;i<w;i++){P[0]=0;for(let y=0;y<h;y++)P[y+1]=P[y]+t[y*w+i];
+    for(let y=0;y<h;y++){const a=Math.max(0,y-r),b=Math.min(h,y+r+1);o[y*w+i]=(P[b]-P[a])/(b-a)}}
+  return o;
+}
+function otsu(g){
+  const H=new Float64Array(256),N=g.length;let sum=0;
+  for(let i=0;i<N;i++)H[Math.max(0,Math.min(255,g[i]|0))]++;
+  for(let i=0;i<256;i++)sum+=i*H[i];
+  let wb=0,sb=0,best=-1,t=128;
+  for(let i=0;i<256;i++){
+    wb+=H[i];if(!wb)continue;
+    const wf=N-wb;if(!wf)break;
+    sb+=i*H[i];
+    const mb=sb/wb,mf=(sum-sb)/wf,v=wb*wf*(mb-mf)*(mb-mf);
+    if(v>best){best=v;t=i}
+  }
+  return t;
+}
+function quadArea(P){
+  let a=0;for(let i=0;i<4;i++){const p=P[i],q=P[(i+1)%4];a+=p[0]*q[1]-q[0]*p[1]}
+  return Math.abs(a)/2;
+}
+function isConvex(P){
+  let sg=0;
+  for(let i=0;i<4;i++){
+    const a=P[i],b=P[(i+1)%4],c=P[(i+2)%4];
+    const z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+    if(!z)return false;
+    if(!sg)sg=Math.sign(z);else if(Math.sign(z)!==sg)return false;
+  }
+  return true;
+}
+// g: grises (Float32Array o similar) de w*h. Devuelve 4 esquinas [x,y] o null.
+function detectQuad(g,w,h){
+  g=boxBlur(g,w,h,Math.max(2,Math.round(Math.max(w,h)/90)));
+  const N=w*h,t=otsu(g),m=new Uint8Array(N);
+  for(let i=0;i<N;i++)m[i]=g[i]>t?1:0;
+  const lab=new Uint8Array(N),q=new Int32Array(N);
+  let best=null;
+  for(let s=0;s<N;s++){
+    if(!m[s]||lab[s])continue;
+    let qh=0,qt=0,area=0,lo1=1e9,hi1=-1e9,hi2=-1e9,lo2=1e9,A,B,C,D;
+    q[qt++]=s;lab[s]=1;
+    while(qh<qt){
+      const p=q[qh++],px=p%w,py=(p/w)|0,u=px+py,v=px-py;
+      area++;
+      if(u<lo1){lo1=u;A=[px,py]}
+      if(u>hi1){hi1=u;B=[px,py]}
+      if(v>hi2){hi2=v;C=[px,py]}
+      if(v<lo2){lo2=v;D=[px,py]}
+      if(px>0&&m[p-1]&&!lab[p-1]){lab[p-1]=1;q[qt++]=p-1}
+      if(px<w-1&&m[p+1]&&!lab[p+1]){lab[p+1]=1;q[qt++]=p+1}
+      if(py>0&&m[p-w]&&!lab[p-w]){lab[p-w]=1;q[qt++]=p-w}
+      if(py<h-1&&m[p+w]&&!lab[p+w]){lab[p+w]=1;q[qt++]=p+w}
+    }
+    if(area<N*.12)continue;
+    const P=[A,C,B,D];                    // arriba-izq, arriba-der, abajo-der, abajo-izq
+    const qa=quadArea(P);
+    if(qa<N*.1||!isConvex(P))continue;
+    const ratio=area/qa;                  // cuánto de la figura está realmente "lleno"
+    if(ratio<.75)continue;
+    const score=area*Math.min(1,ratio);
+    if(!best||score>best.score)best={score,P,area};
+  }
+  // Si lo claro ocupa casi toda la foto, no hay un borde que distinguir.
+  if(!best||best.area>N*.97)return null;
+  return best.P;
+}
+// Detecta la hoja en un canvas. Devuelve esquinas en coordenadas del canvas o null.
+function detectCorners(src){
+  const sw=src.width,sh=src.height,s=Math.min(1,360/Math.max(sw,sh));
+  const w=Math.max(8,Math.round(sw*s)),h=Math.max(8,Math.round(sh*s));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d');x.drawImage(src,0,0,w,h);
+  const D=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=.299*D[i*4]+.587*D[i*4+1]+.114*D[i*4+2];
+  const P=detectQuad(g,w,h);
+  if(!P)return null;
+  return P.map(p=>[Math.max(0,Math.min(sw,p[0]/s)),Math.max(0,Math.min(sh,p[1]/s))]);
+}

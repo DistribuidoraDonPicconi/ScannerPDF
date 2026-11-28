@@ -40,13 +40,13 @@ canvas#ed{width:100%;touch-action:none;display:block}
   <button id="savejpg" class="sec" disabled>🖼️ Descargar fotos JPG</button>
 </section>
 <section id="editor">
-  <p>Mové los puntos hasta las esquinas de la hoja.</p>
+  <p>Detecté la hoja automáticamente. Si hace falta, mové los puntos hasta las esquinas.</p>
   <canvas id="ed"></canvas>
   <select id="filter">
     <option value="color">Color mejorado</option>
     <option value="gray">Gris</option>
     <option value="bw">Blanco y negro</option>
-    <option value="orig">Original</option>
+    <option value="orig" selected>Original</option>
   </select>
   <div class="row"><button id="rot" class="sec">↻ Girar</button><button id="all" class="sec">Hoja completa</button></div>
   <div class="row"><button id="cancel" class="sec">Cancelar</button><button id="ok">Agregar página</button></div>
@@ -72,7 +72,13 @@ async function next(){
   src.width=Math.round(img.width*s);src.height=Math.round(img.height*s);
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
   URL.revokeObjectURL(url);
-  corners(.06);show(true);draw();
+  auto();show(true);draw();
+}
+// Intenta detectar la hoja sola; si no puede, deja un margen parejo para ajustar a mano.
+function auto(){
+  let d=null;
+  try{d=detectCorners(src)}catch(e){}
+  if(d)pts=d;else corners(.06);
 }
 function corners(m){
   const w=src.width,h=src.height;
@@ -105,7 +111,7 @@ $('cancel').onclick=()=>next();
 $('rot').onclick=()=>{
   const c=document.createElement('canvas');c.width=src.height;c.height=src.width;
   const x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);
-  src=c;corners(.06);draw();
+  src=c;auto();draw();
 };
 $('ok').onclick=()=>{
   const out=warp(src,pts);
