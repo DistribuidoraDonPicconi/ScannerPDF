@@ -67,7 +67,7 @@ async function next(){
   const url=URL.createObjectURL(f),img=new Image();
   img.src=url;
   try{await img.decode()}catch(e){alert('No se pudo abrir la imagen.');URL.revokeObjectURL(url);return next()}
-  const s=Math.min(1,3200/Math.max(img.width,img.height));
+  const s=Math.min(1,2200/Math.max(img.width,img.height));
   src=document.createElement('canvas');
   src.width=Math.round(img.width*s);src.height=Math.round(img.height*s);
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
@@ -111,7 +111,7 @@ $('ok').onclick=()=>{
   const out=warp(src,pts);
   if(!out){alert('Revisá las esquinas.');return}
   applyFilter(out,$('filter').value);
-  pages.push({data:out.toDataURL('image/jpeg',.92),w:out.width,h:out.height});
+  pages.push({data:out.toDataURL('image/jpeg',.75),w:out.width,h:out.height});
   render();next();
 };
 function render(){
