@@ -9,12 +9,15 @@ function solve(A,b){
   }
   return b.map((v,i)=>v/A[i][i]);
 }
-function warp(src,p){
+function warp(src,p,a4,margin){
   const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   let W=Math.max(d(p[0],p[1]),d(p[3],p[2])),H=Math.max(d(p[0],p[3]),d(p[1],p[2]));
   if(W<20||H<20)return null;
-  const s=Math.min(1,2600/Math.max(W,H));W=Math.round(W*s);H=Math.round(H*s);
-  const to=[[0,0],[W,0],[W,H],[0,H]],A=[],b=[];
+  const s=Math.min(1,2600/Math.max(W,H));W*=s;H*=s;
+  if(a4){const long=Math.max(W,H),short=long/Math.SQRT2;if(W>H){W=long;H=short}else{H=long;W=short}}
+  const M=Math.round(Math.min(W,H)*(margin||0)),iw=Math.round(W),ih=Math.round(H);
+  W=iw+2*M;H=ih+2*M;
+  const to=[[M,M],[M+iw,M],[M+iw,M+ih],[M,M+ih]],A=[],b=[];
   to.forEach(([x,y],i)=>{const[u,v]=p[i];
     A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);
     A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)});
@@ -36,6 +39,10 @@ function applyFilter(c,mode){
   if(mode==='orig')return;
   const W=c.width,H=c.height,x=c.getContext('2d'),img=x.getImageData(0,0,W,H),D=img.data;
   if(mode!=='bw')flatten(D,W,H);
+  if(mode==='natural'){
+    for(let i=0;i<D.length;i+=4)for(let k=0;k<3;k++)D[i+k]=(D[i+k]-128)*1.08+132;
+    x.putImageData(img,0,0);return;
+  }
   if(mode==='doc'){documento(D,W,H);x.putImageData(img,0,0);return}
   if(mode==='color'){
     for(let i=0;i<D.length;i+=4)for(let k=0;k<3;k++)D[i+k]=(D[i+k]-128)*1.25+124;

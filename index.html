@@ -27,7 +27,7 @@ canvas#ed{width:100%;touch-action:none;display:block}
 </style>
 </head>
 <body>
-<header>📄 Escáner <small style="font-size:12px">v4</small></header>
+<header>📄 Escáner <small style="font-size:12px">v5</small></header>
 <main>
 <section id="home">
   <label class="btn">📷 Sacar foto<input id="cam" type="file" accept="image/*" capture="environment"></label>
@@ -43,12 +43,15 @@ canvas#ed{width:100%;touch-action:none;display:block}
   <p>Mové los puntos hasta las esquinas de la hoja.</p>
   <canvas id="ed"></canvas>
   <select id="filter">
+    <option value="natural">Natural (recomendado)</option>
     <option value="doc">Documento (fondo blanco)</option>
     <option value="color">Color mejorado</option>
     <option value="gray">Gris</option>
     <option value="bw">Blanco y negro</option>
     <option value="orig">Original</option>
   </select>
+  <select id="format"><option value="a4">Tamaño A4</option><option value="free">Tamaño libre</option></select>
+  <label style="display:block;margin:12px 0"><input type="checkbox" id="table"> Marqué las esquinas de la tabla (agregar margen)</label>
   <button id="auto" class="sec">✨ Detectar hoja</button>
   <div class="row"><button id="rot" class="sec">↻ Girar</button><button id="all" class="sec">Hoja completa</button></div>
   <div class="row"><button id="cancel" class="sec">Cancelar</button><button id="ok">Agregar página</button></div>
@@ -112,7 +115,7 @@ $('rot').onclick=()=>{
   src=c;autoCorners();draw();
 };
 $('ok').onclick=()=>{
-  const out=warp(src,pts);
+  const out=warp(src,pts,$('format').value==='a4',$('table').checked?.07:0);
   if(!out){alert('Revisá las esquinas.');return}
   applyFilter(out,$('filter').value);
   pages.push({data:out.toDataURL('image/jpeg',.92),w:out.width,h:out.height});
