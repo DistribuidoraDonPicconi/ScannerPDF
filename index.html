@@ -27,7 +27,7 @@ canvas#ed{width:100%;touch-action:none;display:block}
 </style>
 </head>
 <body>
-<header>📄 Escáner</header>
+<header>📄 Escáner <small style="font-size:12px">v4</small></header>
 <main>
 <section id="home">
   <label class="btn">📷 Sacar foto<input id="cam" type="file" accept="image/*" capture="environment"></label>
@@ -40,14 +40,16 @@ canvas#ed{width:100%;touch-action:none;display:block}
   <button id="savejpg" class="sec" disabled>🖼️ Descargar fotos JPG</button>
 </section>
 <section id="editor">
-  <p>Detecté la hoja automáticamente. Si hace falta, mové los puntos hasta las esquinas.</p>
+  <p>Mové los puntos hasta las esquinas de la hoja.</p>
   <canvas id="ed"></canvas>
   <select id="filter">
+    <option value="doc">Documento (fondo blanco)</option>
     <option value="color">Color mejorado</option>
     <option value="gray">Gris</option>
     <option value="bw">Blanco y negro</option>
-    <option value="orig" selected>Original</option>
+    <option value="orig">Original</option>
   </select>
+  <button id="auto" class="sec">✨ Detectar hoja</button>
   <div class="row"><button id="rot" class="sec">↻ Girar</button><button id="all" class="sec">Hoja completa</button></div>
   <div class="row"><button id="cancel" class="sec">Cancelar</button><button id="ok">Agregar página</button></div>
 </section>
@@ -67,23 +69,18 @@ async function next(){
   const url=URL.createObjectURL(f),img=new Image();
   img.src=url;
   try{await img.decode()}catch(e){alert('No se pudo abrir la imagen.');URL.revokeObjectURL(url);return next()}
-  const s=Math.min(1,2200/Math.max(img.width,img.height));
+  const s=Math.min(1,3200/Math.max(img.width,img.height));
   src=document.createElement('canvas');
   src.width=Math.round(img.width*s);src.height=Math.round(img.height*s);
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
   URL.revokeObjectURL(url);
-  auto();show(true);draw();
-}
-// Intenta detectar la hoja sola; si no puede, deja un margen parejo para ajustar a mano.
-function auto(){
-  let d=null;
-  try{d=detectCorners(src)}catch(e){}
-  if(d)pts=d;else corners(.06);
+  show(true);autoCorners();draw();
 }
 function corners(m){
   const w=src.width,h=src.height;
   pts=[[w*m,h*m],[w*(1-m),h*m],[w*(1-m),h*(1-m)],[w*m,h*(1-m)]];
 }
+function autoCorners(){const q=detect(src);if(q)pts=q;else corners(.06)}
 function draw(){
   ed.width=src.width;ed.height=src.height;
   ctx.drawImage(src,0,0);
@@ -106,18 +103,19 @@ ed.onpointermove=e=>{
 ed.onpointerup=ed.onpointercancel=()=>drag=-1;
 
 $('cam').onchange=$('gal').onchange=e=>{queue=[...e.target.files];e.target.value='';next()};
+$('auto').onclick=()=>{autoCorners();draw()};
 $('all').onclick=()=>{corners(0);draw()};
 $('cancel').onclick=()=>next();
 $('rot').onclick=()=>{
   const c=document.createElement('canvas');c.width=src.height;c.height=src.width;
   const x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);
-  src=c;auto();draw();
+  src=c;autoCorners();draw();
 };
 $('ok').onclick=()=>{
   const out=warp(src,pts);
   if(!out){alert('Revisá las esquinas.');return}
   applyFilter(out,$('filter').value);
-  pages.push({data:out.toDataURL('image/jpeg',.75),w:out.width,h:out.height});
+  pages.push({data:out.toDataURL('image/jpeg',.92),w:out.width,h:out.height});
   render();next();
 };
 function render(){
