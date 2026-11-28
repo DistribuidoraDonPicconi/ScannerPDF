@@ -13,7 +13,7 @@ function warp(src,p){
   const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   let W=Math.max(d(p[0],p[1]),d(p[3],p[2])),H=Math.max(d(p[0],p[3]),d(p[1],p[2]));
   if(W<20||H<20)return null;
-  const s=Math.min(1,1800/Math.max(W,H));W=Math.round(W*s);H=Math.round(H*s);
+  const s=Math.min(1,2600/Math.max(W,H));W=Math.round(W*s);H=Math.round(H*s);
   const to=[[0,0],[W,0],[W,H],[0,H]],A=[],b=[];
   to.forEach(([x,y],i)=>{const[u,v]=p[i];
     A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);
@@ -35,8 +35,10 @@ function warp(src,p){
 function applyFilter(c,mode){
   if(mode==='orig')return;
   const W=c.width,H=c.height,x=c.getContext('2d'),img=x.getImageData(0,0,W,H),D=img.data;
+  if(mode!=='bw')flatten(D,W,H);
   if(mode==='color'){
-    for(let i=0;i<D.length;i+=4)for(let k=0;k<3;k++)D[i+k]=(D[i+k]-128)*1.35+145;
+    for(let i=0;i<D.length;i+=4)for(let k=0;k<3;k++)D[i+k]=(D[i+k]-128)*1.25+124;
+    sharpen(D,W,H);
   }else{
     const g=new Uint8ClampedArray(W*H);
     for(let i=0;i<g.length;i++)g[i]=.299*D[i*4]+.587*D[i*4+1]+.114*D[i*4+2];
@@ -47,7 +49,7 @@ function applyFilter(c,mode){
       for(let y=0;y<H;y++){let row=0;for(let i=0;i<W;i++){row+=g[y*W+i];sum[(y+1)*S+i+1]=sum[y*S+i+1]+row}}
     }
     for(let y=0;y<H;y++)for(let i=0;i<W;i++){
-      const n=y*W+i;let v=(g[n]-128)*1.3+140;
+      const n=y*W+i;let v=(g[n]-128)*1.3+124;
       if(mode==='bw'){
         const a=Math.max(0,i-r),b=Math.min(W,i+r+1),t=Math.max(0,y-r),u=Math.min(H,y+r+1);
         const m=(sum[u*S+b]-sum[t*S+b]-sum[u*S+a]+sum[t*S+a])/((b-a)*(u-t));
@@ -56,5 +58,32 @@ function applyFilter(c,mode){
       D[n*4]=D[n*4+1]=D[n*4+2]=v;
     }
   }
+  if(mode==='gray')sharpen(D,W,H);
   x.putImageData(img,0,0);
+}
+// Quita sombras: estima el tono del papel por bloques y lo lleva a blanco
+function flatten(D,W,H){
+  const B=Math.max(16,Math.round(Math.max(W,H)/40)),nx=Math.ceil(W/B),ny=Math.ceil(H/B),bg=new Float32Array(nx*ny);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const v=[];
+    for(let y=j*B;y<Math.min(H,(j+1)*B);y+=3)for(let x=i*B;x<Math.min(W,(i+1)*B);x+=3){const k=(y*W+x)*4;v.push(.299*D[k]+.587*D[k+1]+.114*D[k+2])}
+    v.sort((a,b)=>a-b);bg[j*nx+i]=Math.max(80,v[Math.floor(v.length*.9)]);
+  }
+  for(let y=0;y<H;y++){
+    const gy=Math.max(0,Math.min(ny-1,y/B-.5)),j=gy|0,j1=Math.min(ny-1,j+1),fy=gy-j;
+    for(let x=0;x<W;x++){
+      const gx=Math.max(0,Math.min(nx-1,x/B-.5)),i=gx|0,i1=Math.min(nx-1,i+1),fx=gx-i;
+      const m=(bg[j*nx+i]*(1-fx)+bg[j*nx+i1]*fx)*(1-fy)+(bg[j1*nx+i]*(1-fx)+bg[j1*nx+i1]*fx)*fy;
+      const k=(y*W+x)*4,f=248/m;
+      D[k]*=f;D[k+1]*=f;D[k+2]*=f;
+    }
+  }
+}
+// Enfoque suave para que el texto se lea mejor
+function sharpen(D,W,H){
+  const S=new Uint8ClampedArray(D),r=W*4;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    const k=(y*W+x)*4;
+    for(let c=0;c<3;c++){const i=k+c;D[i]=S[i]*3-(S[i-4]+S[i+4]+S[i-r]+S[i+r])*.5}
+  }
 }
